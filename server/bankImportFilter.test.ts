@@ -22,6 +22,13 @@ const promotion = {
   body: "✨ Giảm ngay 30% phí Bảo hiểm du lịch BIC khi mua trên BIDV SmartBanking! 💖 Thêm an tâm cho mỗi hành trình, khám phá ưu đãi từ nay tới 30/11/2026!",
 };
 
+const commaNotice = {
+  ...promotion,
+  eventId: "comma-notice",
+  title: "Thông báo giao dịch",
+  body: "Tài khoản •••• 1234, phát sinh -12,345 ₫ vào lúc 07:15 27/11/2026. Số dư: 900,000 ₫",
+};
+
 beforeEach(() => {
   storage.data = { users: [{ id: "admin", role: "admin" }] } as FamilyOrganizerDB;
 });
@@ -64,6 +71,33 @@ describe("bank notification filtering", () => {
     expect(storage.data.notifications).toHaveLength(1);
   });
 
+  it("queues the MyVIB masked-account format and reads its amount and transaction date", () => {
+    expect(FamilyDB.receiveBankImport("myvib", commaNotice)).toEqual({ status: "accepted" });
+    expect(FamilyDB.getPendingBankImports("myvib")).toMatchObject([
+      { suggestion: { type: "expense", amount: 12345, date: "2026-11-27" } },
+    ]);
+    expect(storage.data.notifications).toHaveLength(1);
+    expect(storage.data.transactions).toEqual([]);
+  });
+
+  it("restores system-dismissed MyVIB transactions to review without changing user decisions", () => {
+    FamilyDB.receiveBankImport("myvib", promotion);
+    const base = { ...commaNotice, createdAt: receivedAt, reviewedAt: receivedAt, status: "dismissed" as const };
+    storage.data.myvibImports.push(
+      { ...base, id: "myvib:comma-notice", reviewedBy: "system:bank-import-filter" },
+      { ...base, id: "myvib:user-dismissed", reviewedBy: "admin" },
+    );
+    FamilyDB.reconcileBankImportNotices();
+    expect(FamilyDB.getPendingBankImports("myvib").map(item => item.id)).toEqual(["myvib:comma-notice"]);
+    expect(storage.data.myvibImports[1]).not.toHaveProperty("reviewedBy");
+    expect(storage.data.myvibImports[2]).toMatchObject({ status: "dismissed", reviewedBy: "admin" });
+    expect(storage.data.notifications.map(item => item.bidvImportId)).toEqual(["myvib:comma-notice"]);
+    expect(storage.data.transactions).toEqual([]);
+    const reconciled = structuredClone(storage.data);
+    FamilyDB.reconcileBankImportNotices();
+    expect(storage.data).toEqual(reconciled);
+  });
+
   it("retains the ignored original notice and detects retries and event-id conflicts", () => {
     FamilyDB.receiveBankImport("bidv", promotion);
     expect(storage.data.bidvImports[0]).toMatchObject({
@@ -93,7 +127,7 @@ describe("bank notification filtering", () => {
     const reviewed = structuredClone(storage.data.bidvImports.slice(-2));
     const transactions = structuredClone(storage.data.transactions);
 
-    FamilyDB.dismissNonTransactionBankImports();
+    FamilyDB.reconcileBankImportNotices();
     expect(FamilyDB.getPendingBankImports("bidv").map(event => event.id)).toEqual(["real"]);
     expect(FamilyDB.getPendingBankImports("myvib").map(event => event.id)).toEqual(["myvib:real"]);
     expect(storage.data.bidvImports.find(event => event.id === "old-promo")).toMatchObject({
@@ -103,7 +137,7 @@ describe("bank notification filtering", () => {
     expect(storage.data.transactions).toEqual(transactions);
     expect(storage.data.notifications.map(item => item.bidvImportId).sort()).toEqual(["myvib:real", "real"]);
     const cleaned = structuredClone(storage.data);
-    FamilyDB.dismissNonTransactionBankImports();
+    FamilyDB.reconcileBankImportNotices();
     expect(storage.data).toEqual(cleaned);
   });
 

@@ -4,7 +4,7 @@ import { readSignedBankAmount, transactionDate, vietnamBankDate } from "./bidvIm
 const CREDIT_CARD_NOTICE = /(?:th[eẻ]\s+t[ií]n\s+d[uụ]ng|credit\s+card)/iu;
 const BALANCE = /(?<!\p{L})(?:số\s+dư|balance)(?!\p{L})/iu;
 const AMOUNT = /(?:^|[^\p{L}\d.,+−-])([+−-][ \t]*\d[\d.,]*[ \t]*(?:VND|VNĐ|₫|đ))(?=$|[^\p{L}\d])/giu;
-const DATE = /(?<![\d/.\-])(?:\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}|\d{4}-\d{2}-\d{2})(?![\d/.\-])/g;
+const DATE = /(?<![\d/.\-])(?:\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}|\d{4}-\d{2}-\d{2})(?![\d/\-]|\.\d)/g;
 
 export function isMyVibCreditCardNotice(title: string, body: string): boolean {
   return CREDIT_CARD_NOTICE.test(title + "\n" + body);

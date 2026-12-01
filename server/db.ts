@@ -1333,18 +1333,22 @@ export class FamilyDB {
       }
 
       imports.push({ ...event, status: "pending" });
-      for (const user of db.users.filter(user => user.role === UserRole.ADMIN && !user.isDeleted)) {
-        db.notifications.unshift({
-          id: "notif_" + crypto.randomUUID(), userId: user.id, type: "finance", bidvImportId: eventId,
-          title: `Giao dịch ${BANK_IMPORT_LABELS[source]} chờ duyệt`,
-          content: "Mở Chi tiêu để xem và duyệt thông báo giao dịch.",
-          createdAt, isRead: false,
-        });
-      }
-      db.notifications = db.notifications.slice(0, 200);
+      this.notifyBankImportAdmins(db, source, eventId, createdAt);
       sqliteSave(db);
       return { status: "accepted" };
     });
+  }
+
+  private static notifyBankImportAdmins(db: FamilyOrganizerDB, source: BankImportSource, eventId: string, createdAt: string): void {
+    for (const user of db.users.filter(user => user.role === UserRole.ADMIN && !user.isDeleted)) {
+      db.notifications.unshift({
+        id: "notif_" + crypto.randomUUID(), userId: user.id, type: "finance", bidvImportId: eventId,
+        title: `Giao dịch ${BANK_IMPORT_LABELS[source]} chờ duyệt`,
+        content: "Mở Chi tiêu để xem và duyệt thông báo giao dịch.",
+        createdAt, isRead: false,
+      });
+    }
+    db.notifications = db.notifications.slice(0, 200);
   }
 
   private static recordBankImportTransaction(
@@ -1358,23 +1362,33 @@ export class FamilyDB {
     return id;
   }
 
-  // Upgrade old queues without deleting their original notices or touching reviewed entries.
-  public static dismissNonTransactionBankImports(): void {
+  // Reconcile old imports with the current filter while preserving user review decisions.
+  public static reconcileBankImportNotices(): void {
     sqliteWriteTransaction(() => {
       const db = this.readRaw();
       const dismissed = new Set<string>();
+      const restored: string[] = [];
       const reviewedAt = new Date().toISOString();
       for (const source of ["bidv", "myvib"] as const) {
         const imports = source === "bidv" ? db.bidvImports : db.myvibImports;
         imports.forEach((event, index) => {
-          if (event.status === "pending" && !isBankTransactionNotice(source, event)) {
+          const isTransaction = isBankTransactionNotice(source, event);
+          if (event.status === "pending" && !isTransaction) {
             imports[index] = { ...event, status: "dismissed", reviewedAt, reviewedBy: "system:bank-import-filter" };
             dismissed.add(event.id);
           }
+          if (source === "myvib" && event.status === "dismissed" && event.reviewedBy === "system:bank-import-filter" && isTransaction) {
+            const { reviewedAt: _reviewedAt, reviewedBy: _reviewedBy, ...notice } = event;
+            imports[index] = { ...notice, status: "pending" };
+            restored.push(event.id);
+          }
         });
       }
-      if (dismissed.size) {
-        db.notifications = db.notifications.filter(item => !item.bidvImportId || !dismissed.has(item.bidvImportId));
+      if (dismissed.size || restored.length) {
+        const reopened = new Set(restored);
+        db.notifications = db.notifications.filter(item => !item.bidvImportId ||
+          (!dismissed.has(item.bidvImportId) && !reopened.has(item.bidvImportId)));
+        for (const id of restored) this.notifyBankImportAdmins(db, "myvib", id, reviewedAt);
         sqliteSave(db);
       }
     });

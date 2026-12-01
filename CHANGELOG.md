@@ -3,6 +3,12 @@
 Ghi theo phiên bản, mới nhất ở trên. Nội dung mục của từng phiên bản được dùng làm ghi chú
 hiển thị trong **Thiết lập → Hệ thống & Sao lưu → Phiên bản & Cập nhật**.
 
+## [1.3.2] - 2026-12-01
+
+- **MyVIB:** Nhận đúng thông báo giao dịch có khoảng trắng sau các dấu che số tài khoản và dấu phẩy trước cụm “phát sinh”.
+- Đọc đúng ngày giao dịch khi ngày kết thúc bằng dấu chấm trong thông báo.
+- Khi khởi động, đưa các giao dịch MyVIB từng bị bộ lọc hệ thống bỏ qua về hàng chờ duyệt và tạo lại nhắc duyệt cho quản trị viên. Giữ quyết định đã xử lý thủ công.
+
 ## [1.3.1] - 2026-11-28
 
 - **BIDV và MyVIB:** Lọc thông báo khuyến mãi, bảo trì, mã xác thực và các thông báo không có dấu hiệu giao dịch trước khi đưa vào hàng chờ duyệt.

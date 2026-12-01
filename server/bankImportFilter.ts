@@ -19,7 +19,7 @@ export function isBankTransactionNotice(source: BankImportSource, event: Pick<Bi
   if (isMyVibCreditCardNotice(event.title, event.body)) return false;
 
   const text = title + "\n" + body;
-  const accountMovement = /(?:^|[\s;|])(?:tk|tai khoan)\s*:?\s*[*•x\d-]*\d{2,}[\s:;|]*(?:[+−-]\s*\d|bien dong\b|phat sinh\b|ghi (?:no|co)\b|so tien\b)/u;
+  const accountMovement = /(?:^|[\s;|])(?:tk|tai khoan)\s*:?\s*[*•x\d-]*[ \t]*\d{2,}[\s,:;|]*(?:[+−-]\s*\d|bien dong\b|phat sinh\b|ghi (?:no|co)\b|so tien\b)/u;
   if (accountMovement.test(text)) return true;
 
   // Some MyVIB layouts put just the signed amount in the title.
